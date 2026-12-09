@@ -10,6 +10,20 @@ interface FormState {
   error?: string;
 }
 
+function parseNumero(valor: string): number {
+  const n = Number(valor.trim().replace(",", "."));
+  return Number.isFinite(n) ? n : 0;
+}
+
+function toInput(valor: number | null | undefined): string {
+  if (valor == null) return "";
+  return String(Number(valor.toFixed(2))).replace(".", ",");
+}
+
+function soNumero(valor: string): string {
+  return valor.replace(/[^\d.,]/g, "");
+}
+
 export function AluguelForm({
   clientes,
   aluguel,
@@ -23,10 +37,14 @@ export function AluguelForm({
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [clienteFiltro, setClienteFiltro] = useState("");
-  const [quantidade, setQuantidade] = useState(aluguel?.quantidade_latoes ?? 1);
-  const [valorUnitario, setValorUnitario] = useState(aluguel?.valor_unitario ?? 0);
-  const [valorTotal, setValorTotal] = useState(aluguel?.valor_total ?? 0);
-  const [totalEditadoManualmente, setTotalEditadoManualmente] = useState(false);
+  const [quantidade, setQuantidade] = useState(String(aluguel?.quantidade_latoes ?? 1));
+  const [valorUnitario, setValorUnitario] = useState(toInput(aluguel?.valor_unitario));
+  const [valorTotal, setValorTotal] = useState(toInput(aluguel?.valor_total));
+  const [totalEditadoManualmente, setTotalEditadoManualmente] = useState(
+    aluguel != null &&
+      aluguel.valor_total != null &&
+      aluguel.valor_total !== (aluguel.valor_unitario ?? 0) * aluguel.quantidade_latoes
+  );
   const [endereco, setEndereco] = useState(aluguel?.endereco_obra ?? "");
   const [enderecoEditado, setEnderecoEditado] = useState(Boolean(aluguel?.endereco_obra));
 
@@ -44,8 +62,10 @@ export function AluguelForm({
     );
   }, [clientes, clienteFiltro]);
 
-  function recalcTotal(qtd: number, unit: number) {
-    if (!totalEditadoManualmente) setValorTotal(Number((qtd * unit).toFixed(2)));
+  function recalcTotal(qtd: string, unit: string) {
+    if (totalEditadoManualmente) return;
+    if (unit.trim() === "") return setValorTotal("");
+    setValorTotal(toInput(parseNumero(qtd) * parseNumero(unit)));
   }
 
   return (
@@ -105,43 +125,48 @@ export function AluguelForm({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field label="Quantidade de Latões" required>
           <Input
-            type="number"
-            min={1}
-            name="quantidade_latoes"
+            inputMode="numeric"
             required
             value={quantidade}
             onChange={(e) => {
-              const qtd = Number(e.target.value) || 1;
+              const qtd = e.target.value.replace(/\D/g, "");
               setQuantidade(qtd);
               recalcTotal(qtd, valorUnitario);
             }}
           />
+          <input type="hidden" name="quantidade_latoes" value={Math.max(1, parseNumero(quantidade))} />
         </Field>
         <Field label="Valor Unitário (R$)">
           <Input
-            type="number"
-            min={0}
-            step="0.01"
-            name="valor_unitario"
+            inputMode="decimal"
+            placeholder="0,00"
             value={valorUnitario}
             onChange={(e) => {
-              const v = Number(e.target.value) || 0;
+              const v = soNumero(e.target.value);
               setValorUnitario(v);
               recalcTotal(quantidade, v);
             }}
           />
+          <input
+            type="hidden"
+            name="valor_unitario"
+            value={valorUnitario.trim() === "" ? "" : parseNumero(valorUnitario)}
+          />
         </Field>
         <Field label="Valor Total (R$)">
           <Input
-            type="number"
-            min={0}
-            step="0.01"
-            name="valor_total"
+            inputMode="decimal"
+            placeholder="0,00"
             value={valorTotal}
             onChange={(e) => {
               setTotalEditadoManualmente(true);
-              setValorTotal(Number(e.target.value) || 0);
+              setValorTotal(soNumero(e.target.value));
             }}
+          />
+          <input
+            type="hidden"
+            name="valor_total"
+            value={valorTotal.trim() === "" ? "" : parseNumero(valorTotal)}
           />
         </Field>
       </div>
